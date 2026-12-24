@@ -32,7 +32,7 @@ Neue Bots beginnen regulär ohne zusätzliche Rohstoffgeschenke und entwickeln i
 
 Ein Bot prüft in begrenzten Abständen bis zu 30 nahe Ziele in derselben Galaxie (höchstens 20 Systeme Abstand). Er verschickt zuerst Sonden. Nur seine eigenen, noch vorhandenen Berichte aus den letzten 30 Minuten dürfen einen Raid begründen. Unbekannte Schiffe oder Verteidigungen zählen nicht als leere Bestände. Im ersten Ausbau werden nur als unverteidigt aufgeklärte Ziele mit Rohstoffen per Transporter angegriffen. Kampf und Beute berechnet die Originalmission.
 
-Standardziele sind andere NPCs. **Auch inaktive menschliche Spieler ausspionieren und raiden** ist ein separater Schalter, standardmäßig aus. Auch dann werden aktive menschliche Spieler, Administratoren und Urlauber übersprungen. Maximal ein offensiver Bot-Auftrag (Spionage/Raid) gleichzeitig; Flottenslots und Treibstoffgrenzen werden regulär geprüft. Militärische Prüfungen rotieren unabhängig von Bauentscheidungen zwischen den Kolonien.
+Standardziele sind andere NPCs. **Auch inaktive menschliche Spieler ausspionieren und raiden** ist ein separater Schalter, standardmäßig aus. Aktive menschliche Spieler haben seit Dezember 2026 einen eigenen Schalter (siehe OGAMEX-3D-STANDARD-UND-RAIDS.md). Administratoren und Urlauber werden immer übersprungen. Maximal ein offensiver Bot-Auftrag (Spionage/Raid) gleichzeitig; Flottenslots und Treibstoffgrenzen werden regulär geprüft. Militärische Prüfungen rotieren unabhängig von Bauentscheidungen zwischen den Kolonien.
 
 ### Fleet Save
 

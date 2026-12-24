@@ -3,7 +3,7 @@
 // AI-TRANSLATED: verify against original OGame text
 return [
     'bots_title' => 'Autonome Bots',
-    'bots_intro' => 'NPCs nutzen die Originalregeln für Bau, Forschung, Schiffsproduktion, Spionage, Raids und Flottensicherung. Mit aktiven Raids bauen ausgewogene Bots und Entdecker früher Kampfschiffe und prüfen alle zwei Entscheidungen ein Ziel. Schwächere bewachte Ziele werden nur nach einem vollständigen eigenen Spionagebericht angegriffen, notfalls mit der gesamten Kampfflotte. Ankünfte, Kämpfe und Rückflüge der Bots laufen von selbst weiter. Fehlende Energie wird vor weiteren Kriegsschiffen behoben. Raids zielen standardmäßig auf andere Bots; inaktive menschliche Spieler sind separat zuschaltbar. Die Entscheidungen laufen auch ohne geöffneten Browser.',
+    'bots_intro' => 'NPCs nutzen die Originalregeln für Bau, Forschung, Schiffsproduktion, Spionage, Raids und Flottensicherung. Mit aktiven Raids bauen ausgewogene Bots und Entdecker früher Kampfschiffe und prüfen alle zwei Entscheidungen ein Ziel. Schwächere bewachte Ziele werden nur nach einem vollständigen eigenen Spionagebericht angegriffen, notfalls mit der gesamten Kampfflotte. Ankünfte, Kämpfe und Rückflüge der Bots laufen von selbst weiter. Fehlende Energie wird vor weiteren Kriegsschiffen behoben. Raids zielen standardmäßig auf andere Bots; inaktive und aktive menschliche Spieler sind getrennt zuschaltbar. Die Entscheidungen laufen auch ohne geöffneten Browser.',
     'bots_create' => 'Neuen Bot erstellen',
     'bots_name' => 'Name (frei wählbar, eindeutig)',
     'bots_profile' => 'Verhalten',
@@ -49,6 +49,7 @@ return [
     'bots_auto_raid' => 'Andere Bots ausspionieren und raiden',
     'bots_auto_fleet_save' => 'Flotten bei anfliegenden Angriffen sichern',
     'bots_raid_inactive_players' => 'Auch inaktive menschliche Spieler ausspionieren und raiden',
+    'bots_raid_active_players' => 'Auch aktive menschliche Spieler ausspionieren und raiden (Anfänger geschützt, höchstens 6 Überfälle je Spieler und Tag)',
     'bots_action_raid' => 'Rohstoffraid gestartet',
     'bots_action_scout' => 'Spionagesonden gestartet',
     'bots_action_fleet_save' => 'Flotte und Fracht gesichert',

@@ -70,6 +70,7 @@ class Live3dBotsController extends Controller
             'auto_build' => ['sometimes', 'boolean'], 'auto_research' => ['sometimes', 'boolean'],
             'auto_shipbuilding' => ['sometimes', 'boolean'], 'auto_raid' => ['sometimes', 'boolean'],
             'auto_fleet_save' => ['sometimes', 'boolean'], 'raid_inactive_players' => ['sometimes', 'boolean'],
+            'raid_active_players' => ['sometimes', 'boolean'],
         ]);
         $options = array_merge($options, $strategy);
         if ($data['action'] === 'create') {

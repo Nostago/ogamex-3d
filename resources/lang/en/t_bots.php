@@ -2,7 +2,7 @@
 
 return [
     'bots_title' => 'Autonomous bots',
-    'bots_intro' => 'NPCs use original building, research, shipbuilding, espionage, raid and fleet-save rules. With raiding enabled, balanced and explorer bots build combat ships earlier and check targets every second decision. Clearly weaker guarded targets require a sufficiently complete espionage report in their own inbox. Raids target other NPCs by default; inactive human targets are a separate option. Decisions run without an open browser.',
+    'bots_intro' => 'NPCs use original building, research, shipbuilding, espionage, raid and fleet-save rules. With raiding enabled, balanced and explorer bots build combat ships earlier and check targets every second decision. Clearly weaker guarded targets require a sufficiently complete espionage report in their own inbox. Raids target other NPCs by default; inactive and active human targets are separate options. Decisions run without an open browser.',
     'bots_create' => 'Create bot',
     'bots_name' => 'Name (unique)',
     'bots_profile' => 'Behaviour',
@@ -48,6 +48,7 @@ return [
     'bots_auto_raid' => 'Scout and raid other bots',
     'bots_auto_fleet_save' => 'Save fleets when attacks approach',
     'bots_raid_inactive_players' => 'Also scout and raid inactive human players',
+    'bots_raid_active_players' => 'Also scout and raid active human players (beginners protected, at most 6 raids per player and day)',
     'bots_action_raid' => 'Raid dispatched',
     'bots_action_scout' => 'Reconnaissance dispatched',
     'bots_action_fleet_save' => 'Fleet and cargo evacuated',

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use OGame\Factories\PlanetServiceFactory;
+use OGame\Factories\PlayerServiceFactory;
 use OGame\Models\AutonomousBot;
 use OGame\Models\BuildingQueue;
 use OGame\Models\EspionageReport;
@@ -200,6 +203,90 @@ class AutonomousBotAggressionTest extends IsolatedAccountTestCase
         $bot->save();
         $service->tickDue(1, $bot->id, true);
         $this->assertDatabaseMissing('fleet_missions', ['user_id' => $this->currentUserId]);
+    }
+
+    public function testActiveHumansAreRaidedOnlyWithTheirOwnOptionAndNeverAsBeginnersAdminsOrOnVacation(): void
+    {
+        [$bot, $report, $targetId] = $this->raidFixture();
+        $human = (int)$report->planet_user_id;
+        AutonomousBot::where('user_id', $human)->delete();
+        User::whereKey($human)->update(['time' => (int)Date::now()->timestamp]);
+        $attempt = function () use ($bot, $targetId): int {
+            FleetMission::where('user_id', $this->currentUserId)->delete();
+            $bot->refresh();
+            $bot->cycles = 1;
+            $bot->save();
+            // Every scheduler run is a new process without remembered players.
+            Cache::flush();
+            $this->app->forgetInstance(PlayerServiceFactory::class);
+            $this->app->forgetInstance(PlanetServiceFactory::class);
+            resolve(AutonomousBotService::class)->tickDue(1, $bot->id, true);
+            return FleetMission::where('user_id', $this->currentUserId)->where('planet_id_to', $targetId)->where('mission_type', 1)->count();
+        };
+        $bot->update(['raid_inactive_players' => true]);
+        $this->assertSame(0, $attempt());
+        $bot->update(['raid_inactive_players' => false, 'raid_active_players' => true]);
+        $this->assertSame(1, $attempt());
+
+        $points = fn (int $player, int $general) => Highscore::updateOrCreate(['player_id' => $player], ['general' => $general, 'economy' => 0, 'research' => 0, 'military' => 0]);
+        $points($this->currentUserId, 1000);
+        $points($human, 199);
+        $this->assertSame(0, $attempt(), 'beginner');
+        $points($human, 1000);
+        User::findOrFail($human)->assignRole('admin');
+        $this->assertSame(0, $attempt(), 'administrator');
+        User::findOrFail($human)->removeRole('admin');
+        User::whereKey($human)->update(['vacation_mode' => true]);
+        $this->assertSame(0, $attempt(), 'vacation');
+        User::whereKey($human)->update(['vacation_mode' => false, 'time' => (int)Date::now()->subDays(8)->timestamp]);
+        $this->assertSame(0, $attempt(), 'inactive without its option');
+        User::whereKey($human)->update(['time' => (int)Date::now()->timestamp]);
+        $this->assertSame(1, $attempt());
+    }
+
+    public function testAllNpcsTogetherRespectTheDailyLimitsForOneHuman(): void
+    {
+        [$bot, $report, $targetId] = $this->raidFixture();
+        $bot->update(['raid_active_players' => true]);
+        $human = (int)$report->planet_user_id;
+        AutonomousBot::where('user_id', $human)->delete();
+        User::whereKey($human)->update(['time' => (int)Date::now()->timestamp]);
+        $other = resolve(AutonomousBotService::class)->create('Raider-'.random_int(1000, 9999), ['enabled' => false]);
+        // Its own world must not be a target here.
+        Planet::where('user_id', $other->user_id)->update(['destroyed' => 1]);
+        $flights = [];
+        for ($i = 0; $i < 12; $i++) {
+            $flight = $this->flight($targetId, $i < 6 ? 1 : 6, 0);
+            $flight->forceFill(['user_id' => $other->user_id, 'processed' => 1, 'time_departure' => (int)Date::now()->timestamp - 7200])->save();
+            $flights[] = $flight;
+        }
+        $own = fn (int $type): int => FleetMission::where('user_id', $this->currentUserId)->where('planet_id_to', $targetId)->where('mission_type', $type)->count();
+        $service = resolve(AutonomousBotService::class);
+        $attempt = function () use ($bot, $service): void {
+            $bot->refresh();
+            $bot->cycles = 1;
+            $bot->save();
+            $service->tickDue(1, $bot->id, true);
+        };
+        $attempt();
+        $this->assertSame(0, $own(1));
+        // One raid less leaves room for exactly one more.
+        $flights[0]->forceFill(['mission_type' => 6])->save();
+        $attempt();
+        $this->assertSame(1, $own(1));
+
+        // Twelve scouts a day are enough as well.
+        FleetMission::where('user_id', $this->currentUserId)->delete();
+        foreach ($flights as $flight) {
+            $flight->forceFill(['mission_type' => 6])->save();
+        }
+        Message::where('espionage_report_id', $report->id)->delete();
+        $this->planetAddUnit('espionage_probe', 8);
+        $attempt();
+        $this->assertSame(0, $own(6));
+        $flights[0]->delete();
+        $attempt();
+        $this->assertSame(1, $own(6));
     }
 
     public function testIncompleteOlderReportIsScoutedAgainWithEnoughAvailableProbes(): void

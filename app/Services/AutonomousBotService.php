@@ -81,7 +81,7 @@ class AutonomousBotService
                 $this->create($name, ['enabled' => true, 'profile' => 'balanced', 'interval_seconds' => 120,
                     'max_level' => 25, 'ship_limit' => 250, 'batch_size' => 10, 'auto_build' => true,
                     'auto_research' => true, 'auto_shipbuilding' => true, 'auto_raid' => true,
-                    'auto_fleet_save' => true, 'raid_inactive_players' => false]);
+                    'auto_fleet_save' => true, 'raid_inactive_players' => true, 'raid_active_players' => true]);
                 $active++;
             }
             return $active;

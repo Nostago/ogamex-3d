@@ -26,8 +26,10 @@ im Hintergrund ist reine Dekoration und lädt erst nach der Seite. Die alte Logi
 
 Regeln für Überfälle:
 
-- Ziele sind andere Bots im Umkreis von 20 Systemen. Inaktive Menschen nur, wenn die Option im Adminbereich
-  eingeschaltet ist. Aktive Spieler, Administratoren und Spieler im Urlaubsmodus werden nie angegriffen.
+- Ziele sind andere Bots im Umkreis von 20 Systemen. Inaktive und aktive menschliche Spieler haben je eine eigene
+  Option im Adminbereich. Administratoren und Spieler im Urlaubsmodus werden nie angegriffen.
+- Aktive Anfänger (weniger als 20 % der Punkte des Bots) sind geschützt. Alle Bots zusammen dürfen einen Menschen
+  höchstens sechsmal in 24 Stunden überfallen und zwölfmal ausspähen.
 - Vor jedem Angriff steht ein eigener, höchstens 30 Minuten alter Spionagebericht.
 - Ausgespäht wird nur, wer laut öffentlicher Militärwertung schlagbar ist. Große Flotten schießen sonst alle Sonden ab.
 - Die eigene Flotte muss dem Bericht um den Faktor `strength` überlegen sein. Reicht ein kleiner Verband nicht,

@@ -58,6 +58,7 @@ export function createBotsPanel({ config, t, el, number }) {
             'auto_raid',
             'auto_fleet_save',
             'raid_inactive_players',
+            'raid_active_players',
         ]) {
             const label = el('label', 'fleet-check', t[`bots_${key}`]),
                 input = el('input')
@@ -65,7 +66,11 @@ export function createBotsPanel({ config, t, el, number }) {
             input.name = key
             input.checked =
                 data[key] ??
-                !['auto_raid', 'raid_inactive_players'].includes(key)
+                ![
+                    'auto_raid',
+                    'raid_inactive_players',
+                    'raid_active_players',
+                ].includes(key)
             label.prepend(input)
             grid.append(label)
         }

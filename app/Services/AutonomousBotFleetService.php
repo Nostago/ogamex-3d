@@ -29,6 +29,10 @@ class AutonomousBotFleetService
     /** A target that was too strong or too poor is not scouted again before this time has passed. */
     private const int REPORT_REJECTED_SECONDS = 10800;
 
+    /** All NPCs together may raid and scout one human player this often within 24 hours. */
+    private const int HUMAN_RAIDS_PER_DAY = 6;
+    private const int HUMAN_SCOUTS_PER_DAY = 12;
+
     /** @var array<string, array{attack: int, shield: int, structural_integrity: int}> Fixed base values per unit. */
     private array $unitProperties = [];
 
@@ -148,7 +152,7 @@ class AutonomousBotFleetService
         $npcIds = AutonomousBot::where('user_id', '!=', $player->getId())->pluck('user_id');
         $targets = Planet::where('galaxy', $source->galaxy)->whereBetween('system', [max(1, $source->system - 20), min(499, $source->system + 20)])
             ->where('planet_type', 1)->where('destroyed', 0)->where('user_id', '!=', $player->getId());
-        if (!$bot->raid_inactive_players) {
+        if (!$bot->raid_inactive_players && !$bot->raid_active_players) {
             $targets->whereIn('user_id', $npcIds);
         }
         $reports = $this->ownReports($player, $source->galaxy);
@@ -159,12 +163,13 @@ class AutonomousBotFleetService
         $escorts = $this->escorts($bot, $player, $planet);
         $probes = min(8, $planet->getObjectAmount('espionage_probe'));
         $candidates = $targets->orderByRaw('ABS(system - ?)', [$source->system])->orderBy('id')->limit(100)->get(['id', 'user_id', 'system', 'planet']);
+        [$raidedIds, $scoutedIds] = $this->protectedHumans($player, $candidates->pluck('user_id')->unique()->diff($npcIds), $npcIds);
         $strongerIds = $this->publiclyTooStrong($bot, $player, $candidates->pluck('user_id')->unique());
         foreach ($candidates as $targetRow) {
             // Bound repeated raids by this NPC, including successful outbound
             // legs whose returning fleet has already landed.
             $recentRaids = $raids->get($targetRow->id, new Collection());
-            if ($recentRaids->count() >= 6 || $recentRaids->max('time_departure') >= $now - 1800) {
+            if ($recentRaids->count() >= 6 || $recentRaids->max('time_departure') >= $now - 1800 || $raidedIds->contains($targetRow->user_id)) {
                 continue;
             }
             $report = $reports->get($targetRow->system.':'.$targetRow->planet.':'.$targetRow->user_id);
@@ -174,7 +179,7 @@ class AutonomousBotFleetService
             // inventories or technologies are inspected.
             $units = $complete ? $this->selectEscort($bot, $escorts, $report) : null;
             if ($complete && $age <= self::REPORT_FRESH_SECONDS) {
-                if ($units !== null && $this->isRaidable($player, $targetRow->id, $npcIds)
+                if ($units !== null && $this->isRaidable($bot, $player, $targetRow->id, $npcIds)
                     && $this->loadCargoShips($bot, $player, $planet, $units, $this->expectedLoot($report))
                     && $this->dispatch($bot, $player, $planet, new Coordinate($source->galaxy, $targetRow->system, $targetRow->planet), PlanetType::Planet, 1, $units, 'raid')) {
                     return true;
@@ -188,12 +193,12 @@ class AutonomousBotFleetService
             }
             // Eight probes can reveal research at equal espionage levels. A large
             // fleet shoots all of them down, so hopeless targets are left alone.
-            if ($probes < 1 || $strongerIds->contains($targetRow->user_id)) {
+            if ($probes < 1 || $strongerIds->contains($targetRow->user_id) || $scoutedIds->contains($targetRow->user_id)) {
                 continue;
             }
             $scouts = new UnitCollection();
             $scouts->addUnit(ObjectService::getShipObjectByMachineName('espionage_probe'), $probes);
-            if ($this->isRaidable($player, $targetRow->id, $npcIds)
+            if ($this->isRaidable($bot, $player, $targetRow->id, $npcIds)
                 && $this->dispatch($bot, $player, $planet, new Coordinate($source->galaxy, $targetRow->system, $targetRow->planet), PlanetType::Planet, 6, $scouts, 'scout')) {
                 return true;
             }
@@ -240,12 +245,39 @@ class AutonomousBotFleetService
         return array_sum($report->ships ?? []) > 0 || array_sum($report->defense ?? []) > 0;
     }
 
+    /**
+     * Human players that reached the daily limit of NPC raids or scouts.
+     *
+     * @param Collection<int, int> $humanIds
+     * @param Collection<int, int> $npcIds
+     * @return array{Collection<int, int>, Collection<int, int>}
+     */
+    private function protectedHumans(PlayerService $player, Collection $humanIds, Collection $npcIds): array
+    {
+        $owners = Planet::whereIn('user_id', $humanIds)->pluck('user_id', 'id');
+        $flights = $owners->isEmpty() ? new Collection() : FleetMission::whereIn('planet_id_to', $owners->keys())
+            ->whereIn('user_id', [...$npcIds, $player->getId()])->whereNull('parent_id')->where('canceled', 0)
+            ->whereIn('mission_type', [1, 2, 6])->where('time_departure', '>=', (int)Date::now()->timestamp - 86400)
+            ->get(['planet_id_to', 'mission_type'])->toBase();
+        $reached = fn (bool $scouts, int $limit): Collection => $flights
+            ->filter(fn (FleetMission $flight): bool => ($flight->mission_type === 6) === $scouts)
+            ->countBy(fn (FleetMission $flight): int => (int)$owners[$flight->planet_id_to])
+            ->filter(fn (int $count): bool => $count >= $limit)->keys();
+        return [$reached(false, self::HUMAN_RAIDS_PER_DAY), $reached(true, self::HUMAN_SCOUTS_PER_DAY)];
+    }
+
     /** @param Collection<int, int> $npcIds */
-    private function isRaidable(PlayerService $player, int $planetId, Collection $npcIds): bool
+    private function isRaidable(AutonomousBot $bot, PlayerService $player, int $planetId, Collection $npcIds): bool
     {
         $owner = resolve(PlanetServiceFactory::class)->make($planetId, true)?->getPlayer();
-        return $owner !== null && $owner->getId() !== $player->getId() && !$owner->isAdmin() && !$owner->isInVacationMode()
-            && ($npcIds->contains($owner->getId()) || $owner->isInactive());
+        if ($owner === null || $owner->getId() === $player->getId() || $owner->isAdmin() || $owner->isInVacationMode()) {
+            return false;
+        }
+        if ($npcIds->contains($owner->getId())) {
+            return true;
+        }
+        // Beginners are recognised by the same rule that marks them in the galaxy view.
+        return $owner->isInactive() ? $bot->raid_inactive_players : $bot->raid_active_players && !$owner->isNewbie($player);
     }
 
     /** Half of the reported resources; energy is not loot. */
