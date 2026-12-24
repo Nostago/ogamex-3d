@@ -12,7 +12,7 @@ class AutonomousBotStrategy
     {
         $offensive = $bot->auto_raid && $bot->profile !== 'economy';
         $defaults = ['fleet' => $offensive ? 2 : 0, 'economy' => $offensive ? 1 : 2, 'research' => 1,
-            'raid_every' => $offensive ? 2 : 4, 'strength' => 3.0];
+            'raid_every' => $offensive ? 2 : 4, 'strength' => 1.3];
         $values = array_replace($defaults, $bot->strategy ?? []);
         return ['fleet' => (int)$values['fleet'], 'economy' => (int)$values['economy'], 'research' => (int)$values['research'],
             'raid_every' => (int)$values['raid_every'], 'strength' => (float)$values['strength']];

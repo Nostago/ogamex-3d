@@ -2,22 +2,65 @@
 
 namespace OGame\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use OGame\Factories\GameMissionFactory;
 use OGame\Factories\PlanetServiceFactory;
+use OGame\Factories\PlayerServiceFactory;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\AutonomousBot;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
 use OGame\Models\FleetMission;
+use OGame\Models\Highscore;
 use OGame\Models\Message;
 use OGame\Models\Planet;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
+use Throwable;
 
 /** NPC decisions, never a second mission or battle engine. Reports are limited to the NPC's inbox. */
 class AutonomousBotFleetService
 {
+    /** Reports stay usable for an attack this long; afterwards the target is scouted again. */
+    private const int REPORT_FRESH_SECONDS = 1800;
+
+    /** A target that was too strong or too poor is not scouted again before this time has passed. */
+    private const int REPORT_REJECTED_SECONDS = 10800;
+
+    /** @var array<string, array{attack: int, shield: int, structural_integrity: int}> Fixed base values per unit. */
+    private array $unitProperties = [];
+
+    /**
+     * Process arrived flights that involve an NPC, using the original mission engine.
+     *
+     * OGameX otherwise only does this in the GlobalGame middleware when a player
+     * opens a page. An NPC never does, so its probes and fleets would stay in the
+     * air forever and block every later raid.
+     */
+    public function settleArrivals(int|null $onlyBot = null): int
+    {
+        $npcIds = AutonomousBot::when($onlyBot !== null, fn ($query) => $query->whereKey($onlyBot))->pluck('user_id');
+        $due = FleetMission::where('processed', 0)->where('time_arrival', '<=', (int)Date::now()->timestamp)
+            ->where(fn ($query) => $query->whereIn('user_id', $npcIds)
+                ->orWhereIn('planet_id_to', Planet::select('id')->whereIn('user_id', $npcIds)))
+            ->orderBy('time_arrival')->get(['id', 'user_id', 'planet_id_to']);
+        $targetOwners = Planet::whereIn('id', $due->pluck('planet_id_to')->filter())->pluck('user_id', 'id');
+        $players = $due->map(fn (FleetMission $mission): int => (int)($npcIds->contains($mission->user_id)
+            ? $mission->user_id
+            : $targetOwners[$mission->planet_id_to]))->unique();
+        foreach ($players as $userId) {
+            try {
+                resolve(PlayerServiceFactory::class)->make($userId, true)->updateFleetMissions();
+            } catch (Throwable $error) {
+                // One broken flight must not stop the remaining NPCs.
+                Log::warning('Autonomous NPC arrivals not processed', ['user_id' => $userId, 'reason' => $error->getMessage()]);
+            }
+        }
+        return $players->count();
+    }
+
     public function protect(AutonomousBot $bot, PlayerService $player): bool
     {
         if (!$bot->auto_fleet_save) {
@@ -100,6 +143,7 @@ class AutonomousBotFleetService
         if (!$bot->auto_raid || $this->missions($player)->getActiveFleetMissionsSentByCurrentPlayer()->whereIn('mission_type', [1, 6])->isNotEmpty()) {
             return false;
         }
+        $now = (int)Date::now()->timestamp;
         $source = $planet->getPlanetCoordinates();
         $npcIds = AutonomousBot::where('user_id', '!=', $player->getId())->pluck('user_id');
         $targets = Planet::where('galaxy', $source->galaxy)->whereBetween('system', [max(1, $source->system - 20), min(499, $source->system + 20)])
@@ -107,116 +151,234 @@ class AutonomousBotFleetService
         if (!$bot->raid_inactive_players) {
             $targets->whereIn('user_id', $npcIds);
         }
-        foreach ($targets->orderByRaw('ABS(system - ?)', [$source->system])->orderBy('id')->limit(30)->get() as $targetRow) {
-            $targetPlanet = resolve(PlanetServiceFactory::class)->make($targetRow->id, true);
-            $owner = $targetPlanet?->getPlayer();
-            if ($targetPlanet === null || $owner === null || $owner->isAdmin() || $owner->isInVacationMode() || (!$npcIds->contains($owner->getId()) && !$owner->isInactive())) {
-                continue;
-            }
-            $target = $targetPlanet->getPlanetCoordinates();
+        $reports = $this->ownReports($player, $source->galaxy);
+        $raids = FleetMission::where('user_id', $player->getId())->whereNull('parent_id')->whereIn('mission_type', [1, 2])
+            ->where('canceled', 0)->where('time_departure', '>=', $now - 86400)->get(['planet_id_to', 'time_departure'])->groupBy('planet_id_to');
+        // The game rebuilds its object catalog on every lookup, so everything
+        // that does not depend on the target is calculated once.
+        $escorts = $this->escorts($bot, $player, $planet);
+        $probes = min(8, $planet->getObjectAmount('espionage_probe'));
+        $candidates = $targets->orderByRaw('ABS(system - ?)', [$source->system])->orderBy('id')->limit(100)->get(['id', 'user_id', 'system', 'planet']);
+        $strongerIds = $this->publiclyTooStrong($bot, $player, $candidates->pluck('user_id')->unique());
+        foreach ($candidates as $targetRow) {
             // Bound repeated raids by this NPC, including successful outbound
             // legs whose returning fleet has already landed.
-            $recentAttacks = FleetMission::where('user_id', $player->getId())->where('planet_id_to', $targetRow->id)
-                ->whereNull('parent_id')->whereIn('mission_type', [1, 2])->where('canceled', 0)
-                ->where('time_departure', '>=', (int)Date::now()->timestamp - 86400);
-            if ((clone $recentAttacks)->count() >= 6 || (clone $recentAttacks)->where('time_departure', '>=', (int)Date::now()->timestamp - 1800)->exists()) {
+            $recentRaids = $raids->get($targetRow->id, new Collection());
+            if ($recentRaids->count() >= 6 || $recentRaids->max('time_departure') >= $now - 1800) {
                 continue;
             }
-            $report = EspionageReport::where('planet_galaxy', $source->galaxy)->where('planet_system', $target->system)->where('planet_position', $target->position)
-                ->where('planet_type', 1)->where('planet_user_id', $owner->getId())->where('created_at', '>=', Date::now()->subMinutes(30))
-                ->whereIn('id', Message::select('espionage_report_id')->where('user_id', $player->getId())->where('key', 'espionage_report'))->latest('id')->first();
-            $units = new UnitCollection();
-            $knownForces = $report !== null && is_array($report->ships) && is_array($report->defense);
-            $armed = $knownForces && (array_sum($report->ships) > 0 || array_sum($report->defense) > 0);
-            if (!$knownForces || ($armed && !is_array($report?->research))) {
-                // Eight probes can reveal research at equal espionage levels.
-                // Incomplete reports may be refreshed, but not on every tick.
-                if ($report !== null && $report->created_at?->isAfter(Date::now()->subMinutes(5))) {
-                    continue;
-                }
-                $probes = min(8, $planet->getObjectAmount('espionage_probe'));
-                if ($probes > 0) {
-                    $units->addUnit(ObjectService::getShipObjectByMachineName('espionage_probe'), $probes);
-                    if ($this->dispatch($bot, $player, $planet, $target, PlanetType::Planet, 6, $units, 'scout')) {
-                        return true;
-                    }
+            $report = $reports->get($targetRow->system.':'.$targetRow->planet.':'.$targetRow->user_id);
+            $age = $report === null ? null : $now - (int)$report->created_at?->timestamp;
+            $complete = $report !== null && $this->isComplete($report);
+            // Unknown forces are never treated as zero and no live enemy
+            // inventories or technologies are inspected.
+            $units = $complete ? $this->selectEscort($bot, $escorts, $report) : null;
+            if ($complete && $age <= self::REPORT_FRESH_SECONDS) {
+                if ($units !== null && $this->isRaidable($player, $targetRow->id, $npcIds)
+                    && $this->loadCargoShips($bot, $player, $planet, $units, $this->expectedLoot($report))
+                    && $this->dispatch($bot, $player, $planet, new Coordinate($source->galaxy, $targetRow->system, $targetRow->planet), PlanetType::Planet, 1, $units, 'raid')) {
+                    return true;
                 }
                 continue;
             }
-            // Energy is not loot. Unknown forces are never treated as zero and
-            // no live enemy inventories or technologies are inspected.
-            if ($report === null || ($armed && $bot->profile === 'economy') || array_sum(array_intersect_key($report->resources ?? [], array_flip(['metal', 'crystal', 'deuterium']))) < 1000) {
+            // Incomplete reports may be refreshed, but not on every tick. A target
+            // that was not worth attacking makes room for scouting the next ones.
+            if ($age !== null && $age < ($complete && $units === null ? self::REPORT_REJECTED_SECONDS : 300)) {
                 continue;
             }
-            foreach (['small_cargo', 'large_cargo'] as $key) {
-                $amount = min($bot->batch_size, $planet->getObjectAmount($key));
-                if ($amount > 0) {
-                    $units->addUnit(ObjectService::getShipObjectByMachineName($key), $amount);
-                }
+            // Eight probes can reveal research at equal espionage levels. A large
+            // fleet shoots all of them down, so hopeless targets are left alone.
+            if ($probes < 1 || $strongerIds->contains($targetRow->user_id)) {
+                continue;
             }
-            foreach (ObjectService::getMilitaryShipObjects() as $ship) {
-                $amount = min(3 * $bot->batch_size, $planet->getObjectAmount($ship->machine_name));
-                if ($amount > 0) {
-                    $units->addUnit($ship, $amount);
-                }
-            }
-            if ($units->getAmount() > 0 && (!$armed || $this->clearlyStronger($player, $units, $report, AutonomousBotStrategy::settings($bot)['strength'])) && $this->dispatch($bot, $player, $planet, $target, PlanetType::Planet, 1, $units, 'raid')) {
+            $scouts = new UnitCollection();
+            $scouts->addUnit(ObjectService::getShipObjectByMachineName('espionage_probe'), $probes);
+            if ($this->isRaidable($player, $targetRow->id, $npcIds)
+                && $this->dispatch($bot, $player, $planet, new Coordinate($source->galaxy, $targetRow->system, $targetRow->planet), PlanetType::Planet, 6, $scouts, 'scout')) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Conservative target selection, not a battle simulation or a guaranteed outcome. */
-    private function clearlyStronger(PlayerService $player, UnitCollection $units, EspionageReport $report, float $margin): bool
+    /**
+     * Players whose military points in the public highscore already rule out an attack.
+     *
+     * @param Collection<int, int> $userIds
+     * @return Collection<int, int>
+     */
+    private function publiclyTooStrong(AutonomousBot $bot, PlayerService $player, Collection $userIds): Collection
+    {
+        $own = Highscore::where('player_id', $player->getId())->value('military');
+        // New players are not listed yet. Nothing is known about them either way.
+        return $own === null ? new Collection() : Highscore::whereIn('player_id', $userIds)
+            ->where('military', '>', $own / AutonomousBotStrategy::settings($bot)['strength'])->pluck('player_id');
+    }
+
+    /**
+     * Newest espionage report per target from this NPC's own inbox.
+     *
+     * @return Collection<string, EspionageReport>
+     */
+    private function ownReports(PlayerService $player, int $galaxy): Collection
+    {
+        return EspionageReport::where('planet_galaxy', $galaxy)->where('planet_type', 1)
+            ->where('created_at', '>=', Date::now()->subSeconds(self::REPORT_REJECTED_SECONDS))
+            ->whereIn('id', Message::select('espionage_report_id')->where('user_id', $player->getId())->where('key', 'espionage_report'))
+            ->orderBy('id')->get()->toBase()
+            ->keyBy(fn (EspionageReport $report): string => $report->planet_system.':'.$report->planet_position.':'.$report->planet_user_id);
+    }
+
+    /** Fleet and defense must be known; research as well once anything there can shoot. */
+    private function isComplete(EspionageReport $report): bool
+    {
+        return is_array($report->ships) && is_array($report->defense) && (!$this->isArmed($report) || is_array($report->research));
+    }
+
+    private function isArmed(EspionageReport $report): bool
+    {
+        return array_sum($report->ships ?? []) > 0 || array_sum($report->defense ?? []) > 0;
+    }
+
+    /** @param Collection<int, int> $npcIds */
+    private function isRaidable(PlayerService $player, int $planetId, Collection $npcIds): bool
+    {
+        $owner = resolve(PlanetServiceFactory::class)->make($planetId, true)?->getPlayer();
+        return $owner !== null && $owner->getId() !== $player->getId() && !$owner->isAdmin() && !$owner->isInVacationMode()
+            && ($npcIds->contains($owner->getId()) || $owner->isInactive());
+    }
+
+    /** Half of the reported resources; energy is not loot. */
+    private function expectedLoot(EspionageReport $report): float
+    {
+        return array_sum(array_intersect_key($report->resources ?? [], array_flip(['metal', 'crystal', 'deuterium']))) / 2;
+    }
+
+    /**
+     * Possible attack fleets from this planet, smallest first, with their combined strength.
+     *
+     * @return list<array{units: UnitCollection, power: float, durability: float, strongestShot: float}>
+     */
+    private function escorts(AutonomousBot $bot, PlayerService $player, PlanetService $planet): array
+    {
+        $ships = [];
+        foreach (ObjectService::getMilitaryShipObjects() as $ship) {
+            $stock = $planet->getObjectAmount($ship->machine_name);
+            if ($stock > 0) {
+                $attack = $ship->properties->attack->calculate($player)->totalValue;
+                $durability = $ship->properties->structural_integrity->calculate($player)->totalValue / 10 + $ship->properties->shield->calculate($player)->totalValue;
+                $ships[] = [$ship, $stock, $attack, $durability];
+            }
+        }
+        $escorts = [];
+        foreach ([0, 0.5, 0.75, 1] as $share) {
+            $escort = ['units' => new UnitCollection(), 'power' => 0.0, 'durability' => 0.0, 'strongestShot' => 0.0];
+            foreach ($ships as [$ship, $stock, $attack, $durability]) {
+                $amount = min($stock, max(3 * $bot->batch_size, (int)ceil($stock * $share)));
+                $escort['units']->addUnit($ship, $amount);
+                $escort['power'] += $attack * $amount;
+                $escort['durability'] += $durability * $amount;
+                $escort['strongestShot'] = max($escort['strongestShot'], $attack);
+            }
+            $escorts[] = $escort;
+        }
+        return $escorts;
+    }
+
+    /**
+     * Smallest escort that clearly beats the reported forces, or null when the
+     * target is not worth it or too strong for the fleet at home.
+     *
+     * @param list<array{units: UnitCollection, power: float, durability: float, strongestShot: float}> $escorts
+     */
+    private function selectEscort(AutonomousBot $bot, array $escorts, EspionageReport $report): UnitCollection|null
+    {
+        $armed = $this->isArmed($report);
+        if ($this->expectedLoot($report) < 500 || ($armed && $bot->profile === 'economy')) {
+            return null;
+        }
+        if (!$armed) {
+            return clone $escorts[0]['units'];
+        }
+        $enemy = $this->reportedStrength($report);
+        if ($enemy === null) {
+            return null;
+        }
+        $margin = AutonomousBotStrategy::settings($bot)['strength'];
+        foreach ($escorts as $escort) {
+            // Require an ample margin in both damage and durability, and a shot
+            // that can penetrate the largest known shield. Rapid fire and random
+            // combat effects remain solely the original battle engine's decision.
+            if ($escort['power'] > 0 && $escort['power'] >= $margin * $enemy['power']
+                && $escort['durability'] >= $margin * $enemy['durability'] && $escort['strongestShot'] > $enemy['strongestShield']) {
+                return clone $escort['units'];
+            }
+        }
+        return null;
+    }
+
+    /** Add the transporters needed for the loot. False when there is nothing to send at all. */
+    private function loadCargoShips(AutonomousBot $bot, PlayerService $player, PlanetService $planet, UnitCollection $units, float $loot): bool
+    {
+        foreach (['large_cargo', 'small_cargo'] as $key) {
+            $cargo = ObjectService::getShipObjectByMachineName($key);
+            $missing = max(0, $loot - $units->getTotalCargoCapacity($player));
+            $needed = (int)ceil($missing / max(1, $cargo->properties->capacity->calculate($player)->totalValue));
+            $amount = min($planet->getObjectAmount($key), max($bot->batch_size, $needed));
+            if ($amount > 0) {
+                $units->addUnit($cargo, $amount);
+            }
+        }
+        return $units->getAmount() > 0;
+    }
+
+    /**
+     * Conservative reading of the NPC's own report, not a battle simulation or a guaranteed outcome.
+     *
+     * @return array{power: float, durability: float, strongestShield: float}|null
+     */
+    private function reportedStrength(EspionageReport $report): array|null
     {
         if (!is_array($report->research) || !is_array($report->ships) || !is_array($report->defense)) {
-            return false;
+            return null;
         }
-        $power = 0;
-        $durability = 0;
-        $strongestShot = 0;
-        foreach ($units->units as $unit) {
-            $properties = $unit->unitObject->properties;
-            $attack = $properties->attack->calculate($player)->totalValue;
-            $power += $attack * $unit->amount;
-            $durability += ($properties->structural_integrity->calculate($player)->totalValue / 10 + $properties->shield->calculate($player)->totalValue) * $unit->amount;
-            $strongestShot = max($strongestShot, $attack);
-        }
-        $catalog = [];
-        foreach (ObjectService::getUnitObjects() as $object) {
-            $catalog[$object->machine_name] = $object;
-        }
-        $enemyPower = 0;
-        $enemyDurability = 0;
-        $strongestShield = 0;
+        $enemy = ['power' => 0.0, 'durability' => 0.0, 'strongestShield' => 0.0];
         foreach (array_merge($report->ships, $report->defense) as $key => $amount) {
-            if (!is_numeric($amount) || (float)$amount < 0 || !is_finite((float)$amount) || (!isset($catalog[$key]) && (int)$amount > 0)) {
-                return false;
+            if (!is_numeric($amount) || (float)$amount < 0 || !is_finite((float)$amount) || (!isset($this->unitProperties()[$key]) && (int)$amount > 0)) {
+                return null;
             }
             if ((int)$amount === 0) {
                 continue;
             }
-            $properties = $catalog[$key]->properties;
+            $properties = $this->unitProperties()[$key];
             $stats = [];
             foreach (['attack' => 'weapon_technology', 'shield' => 'shielding_technology', 'structural_integrity' => 'armor_technology'] as $property => $research) {
                 $level = $report->research[$research] ?? 0;
                 if (!is_numeric($level) || (float)$level < 0 || !is_finite((float)$level)) {
-                    return false;
+                    return null;
                 }
                 // Same raw properties and 10%-per-level formula as OGameX;
                 // only the NPC's retained report supplies the opposing levels.
-                $raw = $properties->{$property}->rawValue;
+                $raw = $properties[$property];
                 $stats[$property] = $raw + intdiv($raw * (int)$level, 10);
             }
-            $enemyPower += $stats['attack'] * (int)$amount;
-            $enemyDurability += ($stats['structural_integrity'] / 10 + $stats['shield']) * (int)$amount;
-            $strongestShield = max($strongestShield, $stats['shield']);
+            $enemy['power'] += $stats['attack'] * (int)$amount;
+            $enemy['durability'] += ($stats['structural_integrity'] / 10 + $stats['shield']) * (int)$amount;
+            $enemy['strongestShield'] = max($enemy['strongestShield'], $stats['shield']);
         }
-        // Require an ample margin in both damage and durability, and a shot
-        // that can penetrate the largest known shield. Rapid fire and random
-        // combat effects remain solely the original battle engine's decision.
-        return $power > 0 && $power >= $margin * $enemyPower && $durability >= $margin * $enemyDurability && $strongestShot > $strongestShield;
+        return $enemy;
+    }
+
+    /** @return array<string, array{attack: int, shield: int, structural_integrity: int}> */
+    private function unitProperties(): array
+    {
+        if ($this->unitProperties === []) {
+            foreach (ObjectService::getUnitObjects() as $object) {
+                $this->unitProperties[$object->machine_name] = ['attack' => $object->properties->attack->rawValue,
+                    'shield' => $object->properties->shield->rawValue, 'structural_integrity' => $object->properties->structural_integrity->rawValue];
+            }
+        }
+        return $this->unitProperties;
     }
 
     private function missions(PlayerService $player): FleetMissionService

@@ -7,7 +7,9 @@ use OGame\Models\AutonomousBot;
 use OGame\Models\BuildingQueue;
 use OGame\Models\EspionageReport;
 use OGame\Models\FleetMission;
+use OGame\Models\Highscore;
 use OGame\Models\Message;
+use OGame\Models\Planet;
 use OGame\Models\ResearchQueue;
 use OGame\Models\Resources;
 use OGame\Models\UnitQueue;
@@ -243,6 +245,159 @@ class AutonomousBotAggressionTest extends IsolatedAccountTestCase
         $this->flight(null, 3, 4);
         resolve(AutonomousBotService::class)->tickDue(1, $bot->id, true);
         $this->assertDatabaseHas('unit_queues', ['planet_id' => $this->currentPlanetId, 'object_id' => 204, 'object_amount' => 1]);
+    }
+
+    public function testNpcProcessesItsOwnArrivalsWithoutABrowserAndThenRaids(): void
+    {
+        [$bot, $report, $targetId] = $this->raidFixture();
+        // No usable report yet: the NPC has to complete the whole chain itself.
+        Message::where('espionage_report_id', $report->id)->delete();
+        Planet::whereKey($targetId)->update(['metal' => 60000, 'crystal' => 40000, 'time_last_update' => (int)Date::now()->timestamp]);
+        $this->planetAddUnit('espionage_probe', 8);
+        $this->playerSetResearchLevel('espionage_technology', 8);
+        $service = resolve(AutonomousBotService::class);
+
+        $service->tickDue(1, $bot->id, true);
+        $scout = FleetMission::where('user_id', $this->currentUserId)->where('mission_type', 6)->whereNull('parent_id')->firstOrFail();
+        $this->travelTo(Date::createFromTimestamp($scout->time_arrival + 1));
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(1, $scout->refresh()->processed);
+        $this->assertSame(1, Message::where('user_id', $this->currentUserId)->where('key', 'espionage_report')->count());
+
+        $return = FleetMission::where('parent_id', $scout->id)->firstOrFail();
+        $this->travelTo(Date::createFromTimestamp($return->time_arrival + 1));
+        $bot->refresh();
+        $bot->cycles = 1;
+        $bot->save();
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(1, $return->refresh()->processed);
+        $raid = FleetMission::where('user_id', $this->currentUserId)->where('mission_type', 1)->whereNull('parent_id')->firstOrFail();
+        $this->assertSame($targetId, $raid->planet_id_to);
+
+        $this->travelTo(Date::createFromTimestamp($raid->time_arrival + 1));
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(1, $raid->refresh()->processed);
+        $loot = FleetMission::where('parent_id', $raid->id)->firstOrFail();
+        $this->assertGreaterThan(0, $loot->metal + $loot->crystal);
+    }
+
+    public function testArrivalsOfPausedNpcsAreProcessedAsWell(): void
+    {
+        $bot = $this->bot(['enabled' => false]);
+        $this->planetAddUnit('light_fighter', 5);
+        $flight = $this->flight($this->currentPlanetId, 1, 4);
+        $flight->forceFill(['parent_id' => $this->flight(null, 1, 0)->id, 'time_arrival' => (int)Date::now()->timestamp - 5])->save();
+        resolve(AutonomousBotService::class)->tickDue();
+        $this->assertSame(1, $flight->refresh()->processed);
+        $this->assertSame(0, $bot->refresh()->cycles);
+    }
+
+    public function testWholeFleetIsUsedWhenAStandardWingIsNotEnough(): void
+    {
+        [$bot, $report] = $this->raidFixture();
+        $this->planetAddUnit('light_fighter', 160);
+        $report->forceFill(['ships' => ['light_fighter' => 100], 'defense' => []])->save();
+        resolve(AutonomousBotService::class)->tickDue(1, $bot->id, true);
+        // 100 of 200 fighters are not clearly stronger than 100, 150 are.
+        $this->assertDatabaseHas('fleet_missions', ['user_id' => $this->currentUserId, 'mission_type' => 1, 'light_fighter' => 150]);
+    }
+
+    public function testStrongTargetMakesRoomForScoutingTheNextOne(): void
+    {
+        [$bot, $report, $targetId] = $this->raidFixture();
+        $report->forceFill(['ships' => ['light_fighter' => 5000], 'defense' => [], 'created_at' => Date::now()->subMinutes(40)])->save();
+        $this->planetAddUnit('espionage_probe', 8);
+        $service = resolve(AutonomousBotService::class);
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(0, FleetMission::where('user_id', $this->currentUserId)->where('planet_id_to', $targetId)->count());
+        // After a few hours the old report no longer says anything about the target.
+        $report->forceFill(['created_at' => Date::now()->subHours(4)])->save();
+        FleetMission::where('user_id', $this->currentUserId)->delete();
+        $bot->refresh();
+        $bot->cycles = 1;
+        $bot->save();
+        $this->planetAddUnit('espionage_probe', 8);
+        $service->tickDue(1, $bot->id, true);
+        $this->assertDatabaseHas('fleet_missions', ['user_id' => $this->currentUserId, 'planet_id_to' => $targetId, 'mission_type' => 6]);
+    }
+
+    public function testPublicMilitaryPointsPreventHopelessScouting(): void
+    {
+        [$bot, $report, $targetId] = $this->raidFixture();
+        Message::where('espionage_report_id', $report->id)->delete();
+        $this->planetAddUnit('espionage_probe', 8);
+        $points = fn (int $player, int $military) => Highscore::updateOrCreate(['player_id' => $player], ['general' => $military, 'economy' => 0, 'research' => 0, 'military' => $military]);
+        $targetOwner = (int)Planet::findOrFail($targetId)->user_id;
+        $points($this->currentUserId, 1000);
+        $points($targetOwner, 1000);
+        $service = resolve(AutonomousBotService::class);
+        $service->tickDue(1, $bot->id, true);
+        $scouts = FleetMission::where('user_id', $this->currentUserId)->where('planet_id_to', $targetId)->where('mission_type', 6);
+        $this->assertSame(0, $scouts->count());
+
+        $points($targetOwner, 100);
+        $bot->refresh();
+        $bot->cycles = 1;
+        $bot->save();
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(1, $scouts->count());
+    }
+
+    public function testLaboratoryIsNotOrderedAgainAndAgainWhileResearchIsRunning(): void
+    {
+        $bot = $this->bot(['auto_shipbuilding' => false, 'auto_raid' => false, 'max_level' => 4]);
+        $this->prepareShipyard();
+        foreach (['metal_mine', 'crystal_mine', 'deuterium_synthesizer', 'solar_plant', 'robot_factory'] as $building) {
+            $this->planetSetObjectLevel($building, 4);
+        }
+        $service = resolve(AutonomousBotService::class);
+        $bot->cycles = 2;
+        $bot->save();
+        $service->tickDue(1, $bot->id, true); // Research turn.
+        $this->assertSame(1, ResearchQueue::where('planet_id', $this->currentPlanetId)->where('processed', 0)->count());
+        for ($i = 0; $i < 4; $i++) {
+            $service->tickDue(1, $bot->id, true);
+        }
+        $this->assertSame(0, BuildingQueue::where('object_id', 31)->where('planet_id', $this->currentPlanetId)->count());
+    }
+
+    public function testMissingEnergyIsRepairedBeforeMoreWarshipsAreBuilt(): void
+    {
+        $bot = $this->bot(['ship_limit' => 500]);
+        $this->prepareShipyard();
+        $this->planetSetObjectLevel('metal_mine', 12);
+        $this->planetSetObjectLevel('crystal_mine', 12);
+        $this->planetSetObjectLevel('solar_plant', 10);
+        $this->planetAddUnit('light_fighter', 400);
+        $this->planetAddUnit('small_cargo', 25);
+        $this->planetAddUnit('espionage_probe', 8);
+        $this->planetService->update();
+        // Enough for fighters, but the next power plant needs it as well.
+        $this->planetDeductResources(new Resources((int)$this->planetService->metal()->get() - 3500, (int)$this->planetService->crystal()->get() - 3500, 0));
+        $service = resolve(AutonomousBotService::class);
+        $service->tickDue(1, $bot->id, true);
+        $this->assertSame(0, UnitQueue::where('planet_id', $this->currentPlanetId)->count());
+        $this->assertDatabaseHas('autonomous_bots', ['id' => $bot->id, 'last_action' => 'saving', 'last_object' => 'solar_plant']);
+        $this->planetAddResources(new Resources(100000, 100000, 0));
+        $bot->refresh();
+        $bot->cycles = 2; // Economy turn of the same planet.
+        $bot->save();
+        $service->tickDue(1, $bot->id, true);
+        $this->assertDatabaseHas('building_queues', ['planet_id' => $this->currentPlanetId, 'object_id' => 4, 'canceled' => 0]);
+
+        // The power plant has been ordered, now it is the fleet's turn, but only once.
+        $warships = UnitQueue::where('planet_id', $this->currentPlanetId)->whereIn('object_id', [204, 205]);
+        for ($i = 0; $i < 2; $i++) {
+            $this->travel(1)->minutes();
+            $this->planetService->reloadPlanet();
+            $this->planetDeductResources(new Resources((int)$this->planetService->metal()->get() - 3500, (int)$this->planetService->crystal()->get() - 3500, 0));
+            $bot->refresh();
+            $bot->cycles = 0;
+            $bot->save();
+            $service->tickDue(1, $bot->id, true);
+            $this->assertSame(1, $warships->count());
+            $warships->update(['processed' => 1]);
+        }
     }
 
     /** @param array<string, bool|int|string> $overrides */

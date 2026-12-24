@@ -11,12 +11,15 @@ use Illuminate\Support\Str;
 use OGame\Enums\CharacterClass;
 use OGame\Factories\GameMissionFactory;
 use OGame\Factories\PlayerServiceFactory;
+use OGame\GameObjects\Models\Abstracts\GameObject;
 use OGame\GameObjects\Models\Enums\GameObjectType;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\AutonomousBot;
+use OGame\Models\BuildingQueue;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
+use OGame\Models\UnitQueue;
 use OGame\Models\User;
 use Throwable;
 
@@ -90,6 +93,9 @@ class AutonomousBotService
         if (!$force) {
             resolve(SettingsService::class)->set('autonomous_bots_heartbeat', (string)Date::now()->timestamp);
         }
+        // Outside the decision transaction: landed probes, raids and returning
+        // fleets must be booked before the NPCs plan their next step.
+        resolve(AutonomousBotFleetService::class)->settleArrivals($onlyBot);
         $query = AutonomousBot::where('enabled', true);
         if ($onlyBot !== null) {
             $query->whereKey($onlyBot);
@@ -177,18 +183,15 @@ class AutonomousBotService
         if ($bot->profile === 'explorer' && $this->expedition($bot, $player, $planet)) {
             return;
         }
-        $economy = ['metal_mine', 'crystal_mine', 'deuterium_synthesizer', 'solar_plant'];
-        if ($planet->energyProduction()->get() <= $planet->energyConsumption()->get()) {
-            array_unshift($economy, 'solar_plant');
-        } else {
-            usort($economy, fn (string $left, string $right): int => $planet->getObjectLevel($left) <=> $planet->getObjectLevel($right));
-        }
+        $economy = $this->economyOrder($planet);
         $research = ['energy_technology' => 3, 'combustion_drive' => 6, 'computer_technology' => 4, 'espionage_technology' => 4, 'impulse_drive' => 3, 'astrophysics' => 3, 'weapon_technology' => 3, 'shielding_technology' => 3, 'armor_technology' => 3];
         // Reserve enough for the next starter fleet purchase before spending on
         // unrelated buildings and research. Nothing is removed from the planet.
         $fleetBudget = ($offensive || ($customStrategy && $strategy['fleet'] > 0))
             ? $this->starterFleetBudget($bot, $player, $planet)
             : null;
+        // Mines without energy barely produce. The missing power plant comes first.
+        $energyBudget = $this->lacksEnergy($planet) ? $this->economyBudget($bot, $planet) : null;
         if (($customStrategy ? $turn === 'fleet' : ($offensive && in_array($bot->cycles % 4, [1, 2], true))) && $this->military($bot, $player, $planet)) {
             return;
         }
@@ -201,7 +204,7 @@ class AutonomousBotService
         }
         if ($customStrategy ? $turn === 'research' : ($offensive ? $bot->cycles % 4 === 0 : $bot->cycles % 3 === 0)) {
             foreach ($research as $key => $level) {
-                if ($player->getResearchLevel($key) < min($level, $bot->max_level) && $this->pursue($bot, $player, $planet, $key, 0, null, $fleetBudget)) {
+                if ($player->getResearchLevel($key) < min($level, $bot->max_level) && $this->pursue($bot, $player, $planet, $key, 0, null, $fleetBudget ?? $energyBudget)) {
                     return;
                 }
             }
@@ -211,7 +214,14 @@ class AutonomousBotService
                 }
             }
         }
-        foreach ([...$economy, 'metal_store', 'crystal_store', 'deuterium_store', 'robot_factory', 'research_lab', 'shipyard'] as $key) {
+        if ($energyBudget !== null) {
+            if (!$this->pursue($bot, $player, $planet, $energyBudget['key'])) {
+                $bot->last_action = 'saving';
+                $bot->last_object = $energyBudget['key'];
+            }
+            return;
+        }
+        foreach ([...$economy, ...$this->crowdedStores($planet), 'robot_factory', 'research_lab', 'shipyard'] as $key) {
             if ($planet->getObjectLevel($key) < $bot->max_level && $this->pursue($bot, $player, $planet, $key, 0, null, $fleetBudget)) {
                 return;
             }
@@ -220,6 +230,89 @@ class AutonomousBotService
             $bot->last_action = 'saving';
             $bot->last_object = $fleetBudget['key'];
         }
+    }
+
+    private function lacksEnergy(PlanetService $planet): bool
+    {
+        return $planet->energyProduction()->get() <= $planet->energyConsumption()->get();
+    }
+
+    /** @return list<string> */
+    private function economyOrder(PlanetService $planet): array
+    {
+        $economy = ['metal_mine', 'crystal_mine', 'deuterium_synthesizer', 'solar_plant'];
+        if ($this->lacksEnergy($planet)) {
+            return ['solar_plant', ...array_slice($economy, 0, 3)];
+        }
+        usort($economy, fn (string $left, string $right): int => $planet->getObjectLevel($left) <=> $planet->getObjectLevel($right));
+        return $economy;
+    }
+
+    /**
+     * Stores are only worth their price once they fill up.
+     *
+     * @return list<string>
+     */
+    private function crowdedStores(PlanetService $planet): array
+    {
+        $stores = [
+            'metal_store' => [$planet->metal(), $planet->metalStorage()],
+            'crystal_store' => [$planet->crystal(), $planet->crystalStorage()],
+            'deuterium_store' => [$planet->deuterium(), $planet->deuteriumStorage()],
+        ];
+        return array_keys(array_filter($stores, fn (array $store): bool => $store[0]->get() >= 0.8 * $store[1]->get()));
+    }
+
+    /**
+     * Price of the next mine or power plant, or of the store it needs first.
+     *
+     * @return array{key: string, cost: Resources}|null
+     */
+    private function economyBudget(AutonomousBot $bot, PlanetService $planet): array|null
+    {
+        if (!$bot->auto_build || $planet->getBuildingCount() >= $planet->getPlanetFieldMax()
+            || resolve(BuildingQueueService::class)->retrieveQueue($planet)->queue !== []) {
+            return null;
+        }
+        $key = $this->economyOrder($planet)[0];
+        $cost = ObjectService::getObjectPrice($key, $planet);
+        foreach (['metal_store' => [$cost->metal, $planet->metalStorage()], 'crystal_store' => [$cost->crystal, $planet->crystalStorage()],
+            'deuterium_store' => [$cost->deuterium, $planet->deuteriumStorage()]] as $store => [$price, $capacity]) {
+            if ($price->get() > $capacity->get()) {
+                $key = $store;
+                $cost = ObjectService::getObjectPrice($store, $planet);
+                break;
+            }
+        }
+        return $planet->getObjectLevel($key) < $bot->max_level ? ['key' => $key, 'cost' => $cost] : null;
+    }
+
+    /**
+     * Compare the fleet with the income that has to replace it. The configured
+     * fleet/economy ratio decides how many hours of production it may be worth.
+     * Without enough energy half of that has to do until the power plant is built.
+     *
+     * @param array<string, array{available: string, onMission: string, total: string}> $inventory
+     */
+    private function fleetOutweighsEconomy(AutonomousBot $bot, PlanetService $planet, array $inventory): bool
+    {
+        $strategy = AutonomousBotStrategy::settings($bot);
+        $hours = max(24, min(1000, 100 * $strategy['fleet'] / max(1, $strategy['economy']))) / ($this->lacksEnergy($planet) ? 2 : 1);
+        $value = 0;
+        foreach (ObjectService::getMilitaryShipObjects() as $ship) {
+            $price = $ship->price->resources;
+            $value += (int)$inventory[$ship->machine_name]['total'] * ($price->metal->get() + $price->crystal->get());
+        }
+        return $value > $hours * ($planet->getMetalProductionPerHour() + $planet->getCrystalProductionPerHour());
+    }
+
+    /** Whether the planet was developed further since its last warship order. */
+    private function isWarshipTurn(PlanetService $planet): bool
+    {
+        $warships = array_map(fn (GameObject $ship): int => $ship->id, ObjectService::getMilitaryShipObjects());
+        $lastOrder = UnitQueue::where('planet_id', $planet->getPlanetId())->whereIn('object_id', $warships)->max('time_start');
+        return BuildingQueue::where('planet_id', $planet->getPlanetId())->where('canceled', 0)
+            ->where('time_start', '>', (int)$lastOrder)->exists();
     }
 
     /**
@@ -316,10 +409,17 @@ class AutonomousBotService
                 return false;
             }
         }
+        // Once the fleet outweighs the economy, more warships may not eat up the
+        // next power plant or mine. Both then take turns, so the fleet keeps growing.
+        $budget = $this->fleetOutweighsEconomy($bot, $planet, $inventory) && !$this->isWarshipTurn($planet)
+            ? $this->economyBudget($bot, $planet)
+            : null;
         // Prefer stronger ships once ordinary research has unlocked them. Do not
-        // delay the first fighters to develop cruisers from scratch.
-        foreach (['cruiser', 'heavy_fighter', 'light_fighter'] as $key) {
-            if ((int)$inventory[$key]['total'] < $bot->ship_limit && ObjectService::objectRequirementsMet($key, $planet) && $this->pursue($bot, $player, $planet, $key)) {
+        // delay the first fighters to develop cruisers from scratch. A handful of
+        // additional transporters carries home what a raid can take.
+        foreach (['small_cargo' => 25, 'battle_ship' => null, 'cruiser' => null, 'heavy_fighter' => null, 'light_fighter' => null] as $key => $target) {
+            if ((int)$inventory[$key]['total'] < min($target ?? $bot->ship_limit, $bot->ship_limit) && ObjectService::objectRequirementsMet($key, $planet)
+                && $this->pursue($bot, $player, $planet, $key, 0, $target, $budget)) {
                 return true;
             }
         }
@@ -390,7 +490,15 @@ class AutonomousBotService
             if (!$bot->auto_build || $planet->getObjectLevel($key) >= $bot->max_level || $queue->retrieveQueue($planet)->queue !== [] || $planet->getBuildingCount() >= $planet->getPlanetFieldMax()) {
                 return false;
             }
+            // OGameX cancels a laboratory order at once while research is running.
+            if ($key === 'research_lab' && $player->isResearching()) {
+                return false;
+            }
             $queue->add($planet, $object->id);
+            if ($queue->retrieveQueue($planet)->queue === []) {
+                // Accepted but cancelled by the original rules: not a decision.
+                return false;
+            }
             $bot->last_action = 'build';
         }
         $bot->last_object = $key;

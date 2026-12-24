@@ -3,7 +3,7 @@
 // AI-TRANSLATED: verify against original OGame text
 return [
     'bots_title' => 'Autonome Bots',
-    'bots_intro' => 'NPCs nutzen die Originalregeln für Bau, Forschung, Schiffsproduktion, Spionage, Raids und Flottensicherung. Mit aktiven Raids bauen ausgewogene Bots und Entdecker früher Kampfschiffe und prüfen alle zwei Entscheidungen ein Ziel. Deutlich schwächere bewachte Ziele werden nur nach einem ausreichend vollständigen eigenen Spionagebericht angegriffen. Raids zielen standardmäßig auf andere Bots; inaktive menschliche Spieler sind separat zuschaltbar. Die Entscheidungen laufen auch ohne geöffneten Browser.',
+    'bots_intro' => 'NPCs nutzen die Originalregeln für Bau, Forschung, Schiffsproduktion, Spionage, Raids und Flottensicherung. Mit aktiven Raids bauen ausgewogene Bots und Entdecker früher Kampfschiffe und prüfen alle zwei Entscheidungen ein Ziel. Schwächere bewachte Ziele werden nur nach einem vollständigen eigenen Spionagebericht angegriffen, notfalls mit der gesamten Kampfflotte. Ankünfte, Kämpfe und Rückflüge der Bots laufen von selbst weiter. Fehlende Energie wird vor weiteren Kriegsschiffen behoben. Raids zielen standardmäßig auf andere Bots; inaktive menschliche Spieler sind separat zuschaltbar. Die Entscheidungen laufen auch ohne geöffneten Browser.',
     'bots_create' => 'Neuen Bot erstellen',
     'bots_name' => 'Name (frei wählbar, eindeutig)',
     'bots_profile' => 'Verhalten',
@@ -32,7 +32,7 @@ return [
     'bots_scheduler_missing' => 'Noch kein regelmäßiger Bot-Takt erkannt. Einmalige Einrichtung auf dem OGameX-Rechner: sh scripts/codex/enable-bots-cron.sh',
     'bots_action_created' => 'Erstellt',
     'bots_action_waiting' => 'Wartet auf Rohstoffe, Voraussetzungen oder einen freien Auftrag',
-    'bots_action_saving' => 'Spart Rohstoffe für den nächsten Schritt zum Flottenbau',
+    'bots_action_saving' => 'Spart Rohstoffe für den nächsten Schritt',
     'bots_action_build' => 'Gebäudeausbau beauftragt',
     'bots_action_research' => 'Forschung beauftragt',
     'bots_action_unit' => 'Schiffsproduktion beauftragt',

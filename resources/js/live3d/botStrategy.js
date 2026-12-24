@@ -3,7 +3,7 @@ export const defaultBotStrategy = {
     economy: 1,
     research: 1,
     raid_every: 2,
-    strength: 3,
+    strength: 1.3,
 }
 
 export function strategyShares(strategy) {
