@@ -34,8 +34,12 @@ return [
     'reward_7_body' => 'Hallo :player! Der Führungsstab unterstützt den Ausbau deines Imperiums. Mit Astrophysik und Kolonieschiffen kannst du neue Welten besiedeln.',
     'heading_size' => 'Überschriften',
     'fine_steps' => 'Beide Größen sind unabhängig in 1-%-Schritten von 80–160 % einstellbar. Überschriften sind bei 100 % gegenüber bisher um 20 % kleiner.',
-    'rename_world' => 'Planet / Mond umbenennen',
+    'rename_world' => 'Umbenennen / aufgeben',
     'world_name' => 'Neuer Name',
     'rename_hint' => '2–20 Zeichen: Buchstaben A–Z, Ziffern, Leerzeichen, Bindestriche oder Unterstriche. Es gelten die Namensregeln des Originals.',
     'rename_save' => 'Namen speichern',
+    'abandon_world' => 'Planet / Mond aufgeben',
+    'abandon_hint' => 'Der Himmelskörper wird endgültig aufgegeben. Bestätige mit deinem Passwort. Der einzige Planet kann nicht aufgegeben werden.',
+    'abandon_password' => 'Passwort',
+    'abandon_submit' => 'Endgültig aufgeben',
 ];

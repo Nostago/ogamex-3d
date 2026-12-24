@@ -81,7 +81,6 @@ export function createAdmin({
         }
         document.querySelector('#live-admin-sections').hidden = false
         document.querySelector('#live-admin-tab-hint').textContent = hints[key]
-        document.querySelector('#live-admin-original').href = url(key)
         if (frameTab !== key || framePlanet !== String(state().planet.id)) {
             if (frameTab !== key) delete frame.dataset.section
             delete frame.dataset.organized

@@ -58,9 +58,10 @@ class Live3dController extends Controller
         abort_unless(is_string($token) && hash_equals($request->session()->token(), $token), 419);
         $input = $request->validate([
             'planet' => ['required', 'integer', 'min:1'],
-            'action' => ['required', Rule::in(['build', 'research', 'ship', 'defense', 'cancel-building', 'cancel-research', 'rename-planet'])],
-            'technologyId' => ['required_unless:action,rename-planet', 'integer', Rule::in(array_map(fn (GameObject $object): int => $object->id, ObjectService::getObjects()))],
+            'action' => ['required', Rule::in(['build', 'research', 'ship', 'defense', 'cancel-building', 'cancel-research', 'rename-planet', 'abandon-planet'])],
+            'technologyId' => ['required_unless:action,rename-planet,abandon-planet', 'integer', Rule::in(array_map(fn (GameObject $object): int => $object->id, ObjectService::getObjects()))],
             'newPlanetName' => ['required_if:action,rename-planet', 'string', 'max:20'],
+            'password' => ['required_if:action,abandon-planet', 'string', 'max:1024'],
             'amount' => ['required_if:action,ship,defense', 'integer', 'min:1'],
             'listId' => ['required_if:action,cancel-building,cancel-research', 'integer', 'min:1'],
         ]);
@@ -69,6 +70,13 @@ class Live3dController extends Controller
             $player->setCurrentPlanetId($planet->getPlanetId());
             $request->replace(['newPlanetName' => $input['newPlanetName']]);
             return resolve(PlanetAbandonController::class)->rename($player);
+        }
+        if ($input['action'] === 'abandon-planet') {
+            // The original controller abandons the current planet, so an outdated
+            // tab must never reach it with a planet that is already gone.
+            $player->setCurrentPlanetId($planet->getPlanetId());
+            $request->replace(['password' => $input['password']]);
+            return resolve(PlanetAbandonController::class)->abandon($player);
         }
         $object = ObjectService::getObjectById((int)$input['technologyId']);
         $expected = match ($input['action']) {

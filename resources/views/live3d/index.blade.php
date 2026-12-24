@@ -19,7 +19,7 @@
         'initial' => $initial, 't' => $t, 'models' => __('t_prototype3d', [], 'de'),
         'stateUrl' => route('live3d.state'), 'commandUrl' => route('live3d.command'),
         'systemMapUrl' => route('live3d.system-map'), 'galaxyUrl' => route('live3d.galaxy'), 'fleetEventsUrl' => route('fleet.eventbox.fetch'),
-        'links' => ['fleets' => route('fleet.index'), 'galaxy' => route('galaxy.index'), 'messages' => route('messages.index'), 'alliance' => route('alliance.index'), 'officers' => route('premium.index'), 'shop' => route('shop.index'), 'merchant' => route('merchant.index'), 'notes' => route('live3d.notes'), 'buddies' => route('buddies.index'), 'options' => route('options.index'), 'highscore' => route('highscore.index'), 'tools' => route('galaxy.index'), 'production' => route('resources.settings'), 'facilities' => route('facilities.index'), 'rewards' => route('rewards.index'), 'technology' => route('live3d.technology', ['object_id'=>1,'tab'=>3,'open'=>'all']), 'inventory' => route('shop.index',['inventory'=>1]), 'market' => route('merchant.resource-market'), 'movement' => route('fleet.movement'), 'jumpgate' => route('jumpgate.index')],
+        'links' => ['fleets' => route('fleet.index'), 'galaxy' => route('galaxy.index'), 'messages' => route('messages.index'), 'alliance' => route('alliance.index'), 'officers' => route('premium.index'), 'characterclass' => route('characterclass.index'), 'resources' => route('resources.index'), 'shop' => route('shop.index'), 'merchant' => route('merchant.index'), 'notes' => route('live3d.notes'), 'buddies' => route('buddies.index'), 'options' => route('options.index'), 'highscore' => route('highscore.index'), 'tools' => route('galaxy.index'), 'production' => route('resources.settings'), 'facilities' => route('facilities.index'), 'rewards' => route('rewards.index'), 'technology' => route('live3d.technology', ['object_id'=>1,'tab'=>3,'open'=>'all']), 'inventory' => route('shop.index',['inventory'=>1]), 'market' => route('merchant.resource-market'), 'movement' => route('fleet.movement'), 'jumpgate' => route('jumpgate.index')],
     ];
     $liveVite = clone app(\Illuminate\Foundation\Vite::class);
     $liveVite->useScriptTagAttributes(['type' => 'module']);
@@ -39,7 +39,9 @@
 <div id="prototype" data-mode="map" data-page="planet">
     <header class="command-header">
         <a class="brand" href="{{ route('live3d.index') }}"><span class="brand-orbit" aria-hidden="true">◈</span><span>OGameX <b>3D</b><small>ORBITAL COMMAND</small></span></a>
-        <div class="command-empire"><details id="live-player-menu" class="player-menu"><summary aria-label="{{ $t['player_menu'] }}"><span id="live-player"></span> ▾</summary><div><button type="button" data-live-page="options">{{ $t['settings'] }}</button><a href="{{ route('overview.index') }}">{{ $t['original'] }}</a><form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{{ __('t_ingame.layout.log_out') }}</button></form></div></details><label for="live-planet" class="sr-only">{{ $t['planet'] }}</label><select id="live-planet"></select></div>
+        <div class="command-empire"><details id="live-player-menu" class="player-menu"><summary aria-label="{{ $t['player_menu'] }}"><span id="live-player"></span> ▾</summary><div><button type="button" data-live-page="options">{{ $t['settings'] }}</button>@if(config('live3d.classic_interface'))<a href="{{ route('overview.index') }}">{{ $t['original'] }}</a>@endif
+@if(app('impersonate')->isImpersonating())<a href="{{ route('impersonate.leave') }}">{{ $t['leave_impersonation'] }}</a>@endif
+<form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{{ __('t_ingame.layout.log_out') }}</button></form></div></details><label for="live-planet" class="sr-only">{{ $t['planet'] }}</label><select id="live-planet"></select></div>
         <div id="live-resources" class="resource-balances"></div>
         <div class="header-actions">
             <button data-live-page="messages" data-icon="messages" aria-label="{{ $t['messages'] }}"></button>
@@ -51,7 +53,7 @@
     <div class="app-shell">
         <nav class="main-nav" aria-label="{{ $t['navigation'] }}">
             @php($extras = ['planet'=>['rewards','rewards'],'buildings'=>['production','production_settings'],'research'=>['technology','technology'],'fleets'=>['movement','fleet_movements'],'shop'=>['inventory','inventory'],'merchant'=>['market','resource_market']])
-            @foreach(['planet', 'empire', 'buildings', 'research', 'ships', 'defense', 'fleets', 'galaxy', 'alliance', 'messages', 'officers', 'shop', 'merchant', 'notes', 'buddies', 'options', 'highscore'] as $page)
+            @foreach(['planet', 'empire', 'buildings', 'research', 'ships', 'defense', 'fleets', 'galaxy', 'alliance', 'messages', 'officers', 'characterclass', 'shop', 'merchant', 'notes', 'buddies', 'options', 'highscore'] as $page)
                 <div class="nav-entry"><a href="#{{ $page }}" data-live-page="{{ $page }}"><span data-icon="{{ $page }}" aria-hidden="true"></span><span>{{ $t[$page] }}</span></a>
                 @if(isset($extras[$page]))<a class="nav-extra" href="#{{ $extras[$page][0] }}" data-nav-action="{{ $extras[$page][0] }}" title="{{ __('t_commerce.'.$extras[$page][1]) }}" aria-label="{{ __('t_commerce.'.$extras[$page][1]) }}"><span data-icon="{{ $extras[$page][0] }}" aria-hidden="true"></span></a>@endif
                 @if($page==='buildings')<a class="nav-extra" data-nav-action="jumpgate" href="#jumpgate" title="{{ __('t_ingame.layout.menu_jump_gate') }}" aria-label="{{ __('t_ingame.layout.menu_jump_gate') }}" hidden><span data-icon="planet" aria-hidden="true"></span></a>@endif
@@ -102,14 +104,14 @@
                 </div>
                 @if($adminAccess)<section id="live-admin-ship-grants" hidden>@include('live3d.ship-grants')</section>@endif
                 <section id="live-admin-bots" hidden>@include('live3d.bots')</section>
-                <section id="live-admin-advanced" hidden><div class="admin-frame-toolbar"><p id="live-admin-tab-hint"></p><a id="live-admin-original" target="_blank" rel="noopener">{{ $t['open_original'] }} ↗</a></div><div id="live-admin-sections" class="admin-section-switch" hidden></div><iframe id="live-admin-frame" title="{{ $t['admin'] }}"></iframe></section>
+                <section id="live-admin-advanced" hidden><div class="admin-frame-toolbar"><p id="live-admin-tab-hint"></p></div><div id="live-admin-sections" class="admin-section-switch" hidden></div><iframe id="live-admin-frame" title="{{ $t['admin'] }}"></iframe></section>
             </section>
             <section id="live-page-original" hidden>
                 <section id="live-ui-settings" class="card" hidden aria-labelledby="live-ui-settings-title"><h2 id="live-ui-settings-title">{{ __('t_readability.title') }}</h2><p>{{ __('t_readability.device_hint') }}</p><div class="readability-controls">
                 <label for="live-ui-text-scale">{{ __('t_readability.text_size') }}<span><input id="live-ui-text-scale" type="number" min="80" max="160" step="1" value="100"> %</span></label>
                 <label for="live-ui-heading-scale">{{ __('t_readability.heading_size') }}<span><input id="live-ui-heading-scale" type="number" min="80" max="160" step="1" value="100"> %</span></label></div><p>{{ __('t_readability.fine_steps') }}</p><button id="live-ui-text-reset" type="button">{{ __('t_readability.reset') }}</button></section>
                 <p id="live-original-capability" class="card" hidden></p><div id="live-area-tabs" class="live-groups"></div><section id="live-fleet-stock" class="card" hidden></section>
-                <div class="card original-note"><p>{{ $t['embedded'] }}</p><a id="live-original-link" target="_blank" rel="noopener">{{ $t['open_original'] }} ↗</a></div><div id="live-original-loader" class="card area-loader" role="status"><span id="live-original-loading-text">{{ $t['loading'] }}</span><button id="live-original-retry" type="button" hidden>{{ __('t_operations.area_retry') }}</button></div><iframe id="live-original" data-ready="false" title="{{ $t['original_area'] }}"></iframe>
+                <div id="live-original-loader" class="card area-loader" role="status"><span id="live-original-loading-text">{{ $t['loading'] }}</span><button id="live-original-retry" type="button" hidden>{{ __('t_operations.area_retry') }}</button></div><iframe id="live-original" data-ready="false" title="{{ $t['original_area'] }}"></iframe>
             </section>
         </main>
     </div>

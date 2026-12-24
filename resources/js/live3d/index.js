@@ -69,6 +69,8 @@ const originalPages = [
     'inventory',
     'market',
     'jumpgate',
+    'characterclass',
+    'resources',
 ]
 const pages = [
     'planet',
@@ -97,6 +99,8 @@ const pages = [
     'market',
     'movement',
     'jumpgate',
+    'characterclass',
+    'resources',
 ]
 if (config.isAdmin) pages.push('admin')
 let state = config.initial,
@@ -214,9 +218,6 @@ function show(name, fromFrame = false, fleetTarget) {
     }
     if (originalPages.includes(page)) {
         renderAreaTabs(page)
-        document.querySelector('#live-original-link').href = contextUrl(
-            config.links[page],
-        )
         if (!fromFrame && (framePage !== page || framePlanet !== planet)) {
             framePage = page
             framePlanet = planet
@@ -472,6 +473,15 @@ function renderCatalog() {
     ) {
         const action = el('button', '', t.facility_actions)
         action.addEventListener('click', () => show('facilities'))
+        detail.append(action)
+    } else if (
+        ['building', 'station'].includes(item.type) &&
+        Number(item.amount) > 0
+    ) {
+        const action = el('button', '', t.demolish_actions)
+        action.addEventListener('click', () =>
+            show(item.type === 'building' ? 'resources' : 'facilities'),
+        )
         detail.append(action)
     }
     detail.append(el('h3', '', t.single_cost))
@@ -823,6 +833,12 @@ frame.addEventListener('load', () => {
             loadOriginal(config.links[page])
             return
         }
+        // The frame only shows single areas, never a complete interface.
+        if (['/overview', '/play-3d'].includes(url.pathname)) {
+            framePage = ''
+            show('planet')
+            return
+        }
         const area = url.pathname.startsWith('/fleet')
             ? 'fleets'
             : url.pathname.startsWith('/galaxy')
@@ -839,7 +855,9 @@ frame.addEventListener('load', () => {
                         ? 'merchant'
                         : url.pathname.includes('/notes')
                           ? 'notes'
-                          : null
+                          : url.pathname.startsWith('/premium')
+                            ? 'officers'
+                            : null
         if (area === 'fleets') {
             openFleet(url.href)
             return

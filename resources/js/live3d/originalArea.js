@@ -191,6 +191,20 @@ export function skinOriginalArea(
             refresh()
         })
     }
+    // The frame is as tall as its page, so a confirmation centred in it could open
+    // far outside the visible part. Show it next to the control that was used.
+    doc.addEventListener(
+        'click',
+        ({ target }) => {
+            if (target.closest('.ui-dialog')) return
+            const top = Math.max(10, target.getBoundingClientRect().top - 40)
+            doc.documentElement.style.setProperty(
+                '--live-dialog-top',
+                `${Math.round(top)}px`,
+            )
+        },
+        true,
+    )
     // Keep navigation in this content area; the surrounding game shell stays put.
     for (const form of doc.forms)
         if (['_top', '_parent'].includes(form.target)) form.target = '_self'

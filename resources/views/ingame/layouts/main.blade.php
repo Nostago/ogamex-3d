@@ -884,9 +884,9 @@
                 var startpageUrl = "{{ str_replace('/', '\/', URL::to('/')) }}";
                 // Laravel Reverb / Echo configuration for real-time chat
                 var reverbAppKey = "{{ env('REVERB_APP_KEY', '') }}";
-                var reverbHost = "{{ env('REVERB_HOST', 'localhost') }}";
-                var reverbPort = "{{ env('REVERB_PORT', '8080') }}";
-                var reverbScheme = "{{ env('REVERB_SCHEME', 'http') }}";
+                var reverbHost = "{{ env('REVERB_PUBLIC_HOST', env('REVERB_HOST', 'localhost')) }}";
+                var reverbPort = "{{ env('REVERB_PUBLIC_PORT', env('REVERB_PORT', '8080')) }}";
+                var reverbScheme = "{{ env('REVERB_PUBLIC_SCHEME', env('REVERB_SCHEME', 'http')) }}";
                 var chatUrl = "{{ route('chat.send') }}";
                 var chatHistoryUrl = "{{ route('chat.history') }}";
                 var chatUrlLoadMoreMessages = "{{ route('chat.more') }}";

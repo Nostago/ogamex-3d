@@ -8,6 +8,8 @@ const paths = {
     market: 'M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4',
 
     officers: 'M8 3h8l2 5-6 4-6-4 2-5Zm4 9v9m-4-3 4 3 4-3',
+    characterclass:
+        'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21v-3c0-5 14-5 14 0v3m-7-6 1 2h2l-2 2 1 2-2-1-2 1 1-2-2-2h2l1-2Z',
     shop: 'M3 8h18v13H3V8Zm4 0V3h10v5',
     merchant: 'M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4',
     notes: 'M5 2h14v20H5V2Zm3 5h8M8 11h8m-8 4h6',

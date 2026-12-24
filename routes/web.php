@@ -52,6 +52,7 @@ use OGame\Http\Controllers\ShipyardController;
 use OGame\Http\Controllers\ShopController;
 use OGame\Http\Controllers\TechtreeController;
 use OGame\Http\Middleware\Live3dContext;
+use OGame\Http\Middleware\Live3dDefaultInterface;
 use OGame\Services\NoteService;
 use OGame\Services\ObjectService;
 use OGame\Services\PlayerService;
@@ -67,7 +68,8 @@ use OGame\Services\PlayerService;
 |
 */
 
-Route::redirect('/', '/overview', 301);
+// Not a permanent redirect: browsers would keep it even if the start page changes again.
+Route::redirect('/', '/play-3d');
 
 // Isolated, public prototype: sample data only; no game-state mutations.
 Route::view('/prototype-3d', 'prototype3d.index')->name('prototype3d.index');
@@ -83,7 +85,7 @@ Route::get('/ajax/main/terms', [RulesController::class, 'ajaxTerms'])->name('ter
 Route::get('/ajax/main/contact', [RulesController::class, 'ajaxContact'])->name('contact.ajax');
 
 // Group: all logged in pages:
-Route::middleware(['auth', 'banned', 'globalgame', 'locale', Live3dContext::class, 'firstlogin'])->group(function () {
+Route::middleware(['auth', 'banned', 'globalgame', 'locale', Live3dContext::class, Live3dDefaultInterface::class, 'firstlogin'])->group(function () {
     // Authenticated 3D interface: original backend, separate public demo.
     Route::get('/play-3d/messages/{messageId}/battle-replay', [Live3dBattleReplayController::class, 'show'])->whereNumber('messageId')->name('live3d.battle-replay');
     Route::get('/play-3d', [Live3dController::class, 'index'])->name('live3d.index');
@@ -315,7 +317,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', Live3dContext::clas
 });
 
 // Group: all logged in pages:
-Route::middleware(['auth', 'globalgame', 'locale', Live3dContext::class, 'admin'])->group(function () {
+Route::middleware(['auth', 'globalgame', 'locale', Live3dContext::class, Live3dDefaultInterface::class, 'admin'])->group(function () {
     Route::get('/admin/premium-prices', [CommerceController::class, 'prices'])->name('commerce.prices');
     Route::post('/admin/premium-prices', [CommerceController::class, 'savePrices'])->name('commerce.prices.save');
     // Server settings

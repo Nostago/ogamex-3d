@@ -176,7 +176,9 @@ class PlayerService
      */
     public function isPasswordValid(string $password): bool
     {
-        return Auth::attempt(['email' => $this->getEmail(), 'password' => $password]);
+        // Only check the password. A new login would replace the CSRF token and
+        // lock the 3D interface that is open around an embedded original page.
+        return Auth::validate(['email' => $this->getEmail(), 'password' => $password]);
     }
 
     /**

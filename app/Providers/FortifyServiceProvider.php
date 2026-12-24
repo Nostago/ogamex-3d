@@ -47,7 +47,12 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         Fortify::loginView(function () {
-            return view('outgame.login');
+            return view(config('live3d.classic_interface') ? 'outgame.login' : 'live3d.login');
+        });
+
+        // The sign-up form is part of the login page, so GET /register just redirects there.
+        Fortify::registerView(function () {
+            return redirect()->route('login');
         });
 
         Fortify::authenticateUsing(function (Request $request) {

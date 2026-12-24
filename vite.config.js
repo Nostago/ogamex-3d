@@ -122,6 +122,7 @@ export default defineConfig({
                 'resources/css/outgame.css',
                 'resources/js/prototype3d/index.js',
                 'resources/js/live3d/index.js',
+                'resources/js/live3d/login.js',
             ],
             refresh: [
                 'resources/js/**',

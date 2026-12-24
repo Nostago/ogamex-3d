@@ -11,12 +11,12 @@ use Tests\TestCase;
 class BootstrapTest extends TestCase
 {
     /**
-     * Verify that when accessing the root a redirect is issued to the login page.
+     * Verify that when accessing the root a redirect is issued to the game.
      */
     public function testLoginRedirect(): void
     {
         $response = $this->get('/');
-        $response->assertStatus(301);
+        $response->assertStatus(302)->assertRedirect('/play-3d');
     }
 
     /**
@@ -53,8 +53,8 @@ class BootstrapTest extends TestCase
             'email' => $randomEmail,
         ]);
 
-        // Check that the user is redirected to the overview page
-        $response->assertRedirect('/overview');
+        // Check that the user is redirected to the 3D interface
+        $response->assertRedirect('/play-3d');
 
         // Load overview page
         $response = $this->get('/overview');

@@ -24,7 +24,7 @@
 
                     {{-- ===== MASQUERADE AS USER ===== --}}
                     <p class="box_highlight textCenter no_buddies">@lang('Masquerade as User')</p>
-                    <form action="{{ route('admin.developershortcuts.impersonate') }}" method="post" style="margin-bottom: 20px;">
+                    <form action="{{ route('admin.developershortcuts.impersonate') }}" method="post" target="_top" style="margin-bottom: 20px;">
                         {{ csrf_field() }}
                         <div class="group bborder" style="display: block;">
                             <div class="fieldwrapper">

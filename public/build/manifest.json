@@ -3,75 +3,91 @@
     "file": "assets/battleTimeline-CNzzqA_-.js",
     "name": "battleTimeline"
   },
-  "_buildings-CxsKHtfD.js": {
-    "file": "assets/buildings-CxsKHtfD.js",
+  "_buildings-CaNJo2R0.js": {
+    "file": "assets/buildings-CaNJo2R0.js",
     "name": "buildings",
     "imports": [
-      "_three.module.min-BMGZatoA.js"
+      "_three.module.min-DA4gBWOa.js"
     ]
   },
   "_catalog-CT4oIouG.js": {
     "file": "assets/catalog-CT4oIouG.js",
     "name": "catalog"
   },
-  "_duration-BzCB2t9r.js": {
-    "file": "assets/duration-BzCB2t9r.js",
+  "_duration-CkT2TptQ.js": {
+    "file": "assets/duration-CkT2TptQ.js",
     "name": "duration"
   },
   "_layout-SWFQj27H.js": {
     "file": "assets/layout-SWFQj27H.js",
     "name": "layout"
   },
-  "_materials-C1ud4vMJ.js": {
-    "file": "assets/materials-C1ud4vMJ.js",
+  "_materials-DLVf2RkO.js": {
+    "file": "assets/materials-DLVf2RkO.js",
     "name": "materials",
     "imports": [
-      "_three.module.min-BMGZatoA.js"
+      "_three.module.min-DA4gBWOa.js"
     ]
   },
-  "_modelCamera-VG8Ef8AM.js": {
-    "file": "assets/modelCamera-VG8Ef8AM.js",
+  "_modelCamera-CJE8TrLI.js": {
+    "file": "assets/modelCamera-CJE8TrLI.js",
     "name": "modelCamera",
     "imports": [
-      "_three.module.min-BMGZatoA.js"
+      "_three.module.min-DA4gBWOa.js"
     ]
+  },
+  "_planetSurface-DMDS4Qyo.js": {
+    "file": "assets/planetSurface-DMDS4Qyo.js",
+    "name": "planetSurface",
+    "imports": [
+      "_three.module.min-DA4gBWOa.js"
+    ]
+  },
+  "_preload-helper-odF-skvc.js": {
+    "file": "assets/preload-helper-odF-skvc.js",
+    "name": "preload-helper"
   },
   "_prototype3d-BC_hx_BB.css": {
     "file": "assets/prototype3d-BC_hx_BB.css",
     "src": "_prototype3d-BC_hx_BB.css"
   },
-  "_scene-uv_yZB_-.js": {
-    "file": "assets/scene-uv_yZB_-.js",
+  "_scene-Cw1Q7P0d.js": {
+    "file": "assets/scene-Cw1Q7P0d.js",
     "name": "scene",
     "imports": [
-      "_three.module.min-BMGZatoA.js",
-      "_materials-C1ud4vMJ.js",
-      "_shipVariants-CXmNUZ-T.js",
-      "_buildings-CxsKHtfD.js",
-      "_layout-SWFQj27H.js"
+      "_three.module.min-DA4gBWOa.js",
+      "_materials-DLVf2RkO.js",
+      "_shipVariants-Czb9kVPz.js",
+      "_buildings-CaNJo2R0.js",
+      "_layout-SWFQj27H.js",
+      "_planetSurface-DMDS4Qyo.js"
     ]
   },
   "_shipAssets-DLVbWHH-.js": {
     "file": "assets/shipAssets-DLVbWHH-.js",
     "name": "shipAssets"
   },
-  "_shipPreviewAsset-Bx8_IaOG.js": {
-    "file": "assets/shipPreviewAsset-Bx8_IaOG.js",
+  "_shipPreviewAsset-C2lpT_DG.js": {
+    "file": "assets/shipPreviewAsset-C2lpT_DG.js",
     "name": "shipPreviewAsset",
     "imports": [
-      "_three.module.min-BMGZatoA.js",
+      "_three.module.min-DA4gBWOa.js",
       "_shipAssets-DLVbWHH-.js"
     ]
   },
-  "_shipVariants-CXmNUZ-T.js": {
-    "file": "assets/shipVariants-CXmNUZ-T.js",
+  "_shipVariants-Czb9kVPz.js": {
+    "file": "assets/shipVariants-Czb9kVPz.js",
     "name": "shipVariants",
     "imports": [
-      "_three.module.min-BMGZatoA.js"
+      "_three.module.min-DA4gBWOa.js"
     ]
   },
-  "_three.module.min-BMGZatoA.js": {
-    "file": "assets/three.module.min-BMGZatoA.js",
+  "_spaceBackdrop-Sb4E1EW5.js": {
+    "file": "assets/spaceBackdrop-Sb4E1EW5.js",
+    "name": "spaceBackdrop"
+  },
+  "_three.module.min-DA4gBWOa.js": {
+    "file": "assets/three.module.min-DA4gBWOa.js",
     "name": "three.module.min"
   },
   "_visualState-Cfn7mZsx.js": {
@@ -92,7 +108,7 @@
     "isEntry": true
   },
   "resources/css/live3d-embedded.css": {
-    "file": "assets/live3d-embedded-B-32hBdI.css",
+    "file": "assets/live3d-embedded-CP6o8CjP.css",
     "name": "live3d-embedded",
     "names": [
       "live3d-embedded.css"
@@ -110,43 +126,45 @@
     "isEntry": true
   },
   "resources/js/live3d/battleReplay3d.js": {
-    "file": "assets/battleReplay3d-BuiK7tuJ.js",
+    "file": "assets/battleReplay3d-DUs3u5ZA.js",
     "name": "battleReplay3d",
     "src": "resources/js/live3d/battleReplay3d.js",
     "isDynamicEntry": true,
     "imports": [
-      "_three.module.min-BMGZatoA.js",
-      "_materials-C1ud4vMJ.js",
-      "_buildings-CxsKHtfD.js",
+      "_three.module.min-DA4gBWOa.js",
+      "_materials-DLVf2RkO.js",
+      "_buildings-CaNJo2R0.js",
       "_visualState-Cfn7mZsx.js",
       "_shipAssets-DLVbWHH-.js",
-      "_shipPreviewAsset-Bx8_IaOG.js",
-      "_modelCamera-VG8Ef8AM.js",
+      "_shipPreviewAsset-C2lpT_DG.js",
+      "_modelCamera-CJE8TrLI.js",
       "_battleTimeline-CNzzqA_-.js"
     ]
   },
   "resources/js/live3d/fleetFormation3d.js": {
-    "file": "assets/fleetFormation3d-93dKLT-q.js",
+    "file": "assets/fleetFormation3d-B_0EuMjA.js",
     "name": "fleetFormation3d",
     "src": "resources/js/live3d/fleetFormation3d.js",
     "isDynamicEntry": true,
     "imports": [
-      "_three.module.min-BMGZatoA.js",
-      "_materials-C1ud4vMJ.js",
-      "_shipPreviewAsset-Bx8_IaOG.js",
-      "_modelCamera-VG8Ef8AM.js"
+      "_three.module.min-DA4gBWOa.js",
+      "_materials-DLVf2RkO.js",
+      "_shipPreviewAsset-C2lpT_DG.js",
+      "_modelCamera-CJE8TrLI.js"
     ]
   },
   "resources/js/live3d/index.js": {
-    "file": "assets/index-BWTqAarM.js",
+    "file": "assets/index-B_cc3ghi.js",
     "name": "index",
     "src": "resources/js/live3d/index.js",
     "isEntry": true,
     "imports": [
       "_battleTimeline-CNzzqA_-.js",
-      "_duration-BzCB2t9r.js",
+      "_preload-helper-odF-skvc.js",
       "_visualState-Cfn7mZsx.js",
-      "_shipAssets-DLVbWHH-.js"
+      "_duration-CkT2TptQ.js",
+      "_shipAssets-DLVbWHH-.js",
+      "_spaceBackdrop-Sb4E1EW5.js"
     ],
     "dynamicImports": [
       "resources/js/live3d/battleReplay3d.js",
@@ -156,60 +174,87 @@
       "resources/js/live3d/objectPreview3d.js"
     ],
     "css": [
-      "assets/index-CgbSqNH9.css",
+      "assets/index-C7wdmwxZ.css",
       "assets/prototype3d-BC_hx_BB.css"
     ]
   },
+  "resources/js/live3d/login.js": {
+    "file": "assets/login-L9vm7dkC.js",
+    "name": "login",
+    "src": "resources/js/live3d/login.js",
+    "isEntry": true,
+    "imports": [
+      "_preload-helper-odF-skvc.js"
+    ],
+    "dynamicImports": [
+      "resources/js/live3d/loginScene.js"
+    ],
+    "css": [
+      "assets/login-xGEcXFxO.css"
+    ]
+  },
+  "resources/js/live3d/loginScene.js": {
+    "file": "assets/loginScene-hXMGx6LA.js",
+    "name": "loginScene",
+    "src": "resources/js/live3d/loginScene.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_three.module.min-DA4gBWOa.js",
+      "_planetSurface-DMDS4Qyo.js",
+      "_spaceBackdrop-Sb4E1EW5.js"
+    ]
+  },
   "resources/js/live3d/objectPreview3d.js": {
-    "file": "assets/objectPreview3d-B35F2ecu.js",
+    "file": "assets/objectPreview3d-DrEJSQRl.js",
     "name": "objectPreview3d",
     "src": "resources/js/live3d/objectPreview3d.js",
     "isDynamicEntry": true,
     "imports": [
-      "_duration-BzCB2t9r.js",
-      "_three.module.min-BMGZatoA.js",
-      "_materials-C1ud4vMJ.js",
-      "_buildings-CxsKHtfD.js",
-      "_shipVariants-CXmNUZ-T.js",
-      "_modelCamera-VG8Ef8AM.js",
+      "_duration-CkT2TptQ.js",
+      "_three.module.min-DA4gBWOa.js",
+      "_materials-DLVf2RkO.js",
+      "_buildings-CaNJo2R0.js",
+      "_shipVariants-Czb9kVPz.js",
+      "_modelCamera-CJE8TrLI.js",
       "_visualState-Cfn7mZsx.js",
-      "_shipAssets-DLVbWHH-.js"
+      "_shipAssets-DLVbWHH-.js",
+      "_preload-helper-odF-skvc.js"
     ],
     "dynamicImports": [
       "resources/js/live3d/shipPreviewAsset.js"
     ]
   },
   "resources/js/live3d/shipPreviewAsset.js": {
-    "file": "assets/shipPreviewAsset-C2dGBcf7.js",
+    "file": "assets/shipPreviewAsset-Dnx85l47.js",
     "name": "shipPreviewAsset",
     "src": "resources/js/live3d/shipPreviewAsset.js",
     "isDynamicEntry": true,
     "imports": [
-      "_shipPreviewAsset-Bx8_IaOG.js"
+      "_shipPreviewAsset-C2lpT_DG.js"
     ]
   },
   "resources/js/prototype3d/index.js": {
-    "file": "assets/index-B_P4M9WM.js",
+    "file": "assets/index-C3crBps0.js",
     "name": "index",
     "src": "resources/js/prototype3d/index.js",
     "isEntry": true,
     "imports": [
       "_catalog-CT4oIouG.js",
       "_layout-SWFQj27H.js",
-      "_shipVariants-CXmNUZ-T.js",
-      "_scene-uv_yZB_-.js"
+      "_shipVariants-Czb9kVPz.js",
+      "_scene-Cw1Q7P0d.js"
     ],
     "css": [
       "assets/prototype3d-BC_hx_BB.css"
     ]
   },
   "resources/js/prototype3d/scene.js": {
-    "file": "assets/scene-CRNmAGc0.js",
+    "file": "assets/scene-Bpfw4CTI.js",
     "name": "scene",
     "src": "resources/js/prototype3d/scene.js",
     "isDynamicEntry": true,
     "imports": [
-      "_scene-uv_yZB_-.js"
+      "_scene-Cw1Q7P0d.js"
     ]
   },
   "resources/js/ingame.js": {

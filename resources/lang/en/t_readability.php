@@ -33,8 +33,12 @@ return [
     'reward_7_body' => 'Greetings, emperor :player! The foundations for a powerful empire are set. The Commanding Staff are now available to you for 3 days to support you in the consolidation of your empire. Drive research forward and soon new worlds will be open to you and available for your settlers! Good luck! The OGame Starter Aid',
     'heading_size' => 'Headings',
     'fine_steps' => 'Adjust both sizes independently in 1% steps (80–160%). Heading size at 100% is 20% smaller than before.',
-    'rename_world' => 'Rename planet / moon',
+    'rename_world' => 'Rename / abandon',
     'world_name' => 'New name',
     'rename_hint' => 'Use 2–20 letters A–Z, digits, spaces, hyphens or underscores. Original name validation applies.',
     'rename_save' => 'Save name',
+    'abandon_world' => 'Abandon planet / moon',
+    'abandon_hint' => 'The planet or moon is abandoned permanently. Confirm with your password. Your only planet cannot be abandoned.',
+    'abandon_password' => 'Password',
+    'abandon_submit' => 'Abandon permanently',
 ];

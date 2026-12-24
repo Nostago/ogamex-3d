@@ -1512,3 +1512,7 @@
     .live-queue .order-countdown { flex-basis:100%; margin-left:0; }
     .live-queue .order-countdown-clock { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+.orbital-command #live-abandon { margin-top:20px;border-top:1px solid #294c60;padding-top:14px; }
+.orbital-command #live-abandon summary { cursor:pointer;color:#ffb3ba; }
+.orbital-command #live-abandon-password { display:block;width:100%;box-sizing:border-box;padding:12px;margin:6px 0; }
+.orbital-command #live-abandon button { background:#5a1f2a;border-color:#d97b85;color:#ffe1e4; }
